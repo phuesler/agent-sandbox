@@ -1,0 +1,6 @@
+.pi.dev
+.anthropic.com
+.openai.com
+.mistral.ai
+openrouter.ai
+generativelanguage.googleapis.com

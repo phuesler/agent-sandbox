@@ -2,7 +2,7 @@
 
 [![test](https://github.com/phuesler/agent-sandbox/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/phuesler/agent-sandbox/actions/workflows/test.yml)
 
-Run coding agents (**Claude Code, Codex, opencode, Gemini CLI, Mistral Vibe, omp**, or any agent you add) inside Incus **system containers** or **VMs**, by default in each agent's own automatic permission mode. Each sandbox:
+Run coding agents (**Claude Code, Codex, opencode, Gemini CLI, Mistral Vibe, pi, omp**, or any agent you add) inside Incus **system containers** or **VMs**, by default in each agent's own automatic permission mode. Each sandbox:
 
 - sees **only one project directory** from the host, mounted at `/work`
 - is the agent's own OS: passwordless root, Docker, Compose, `tc`/netns. The agent can install or tune anything, and snapshots let you roll it back
@@ -77,11 +77,11 @@ Sandboxes are ordinary Incus instances (`incus list user.abox=true`). If you cre
 
 Each project has a mode that decides how the agent is started. Set it with `abox set mode=...`, or override it for a single run with `abox --ask`, `abox --auto` or `abox --bypass`. `abox ls` and `abox status` show it, and every run prints it.
 
-| mode | meaning | claude | codex | gemini | opencode | vibe | omp |
-|---|---|---|---|---|---|---|---|
-| `ask` | asks before edits and commands | `--permission-mode manual` | read-only sandbox, asks on request | `--approval-mode default` | edit/bash/webfetch: ask | `--approval-policy never` | `--approval-mode always-ask` |
-| **`auto`** (default) | the agent's own automatic mode: routine actions run, risky ones are checked or asked | `--permission-mode auto` | `--approve-for-me` (automatic review, Codex's own workspace sandbox) | `--approval-mode auto_edit` | edits and webfetch allowed, shell commands ask | `--approval-policy smart-approve` | `--approval-mode write` (reads and edits run; shell, eval and subagents ask) |
-| `bypass` | no permission checks; the sandbox is the only boundary | `--dangerously-skip-permissions` | `--dangerously-bypass-approvals-and-sandbox` | `--yolo` | everything allowed | `--approval-policy auto-approve` | `--approval-mode yolo` |
+| mode | meaning | claude | codex | gemini | opencode | vibe | pi | omp |
+|---|---|---|---|---|---|---|---|---|
+| `ask` | asks before edits and commands | `--permission-mode manual` | read-only sandbox, asks on request | `--approval-mode default` | edit/bash/webfetch: ask | `--approval-policy never` | per-tool confirm: all ask | `--approval-mode always-ask` |
+| **`auto`** (default) | the agent's own automatic mode: routine actions run, risky ones are checked or asked | `--permission-mode auto` | `--approve-for-me` (automatic review, Codex's own workspace sandbox) | `--approval-mode auto_edit` | edits and webfetch allowed, shell commands ask | `--approval-policy smart-approve` | edits allowed, shell commands ask | `--approval-mode write` (reads and edits run; shell, eval and subagents ask) |
+| `bypass` | no permission checks; the sandbox is the only boundary | `--dangerously-skip-permissions` | `--dangerously-bypass-approvals-and-sandbox` | `--yolo` | everything allowed | `--approval-policy auto-approve` | `--yolo` | `--approval-mode yolo` |
 
 Even in `bypass` mode the sandbox limits the damage: only the project directory is visible, only allowlisted domains are reachable, and no host credentials are present. But `/work` is your real project directory, so the agent can delete or overwrite anything in it, and it can use any API key or token you gave it. Commit often, and prefer `auto` unless you are watching.
 
@@ -99,6 +99,7 @@ Every agent runs as user `agent` (with your host uid) and keeps its login inside
 | gemini | browser flow can't reach the sandbox | `GEMINI_API_KEY` |
 | vibe | browser flow can't reach the sandbox | `MISTRAL_API_KEY` |
 | omp | `omp login <provider>` (or `/login`); if the callback can't reach the sandbox, paste the redirect URL with `/login <url>` | provider keys, e.g. `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY` |
+| pi | `/login` inside pi, then pick the provider | provider keys, e.g. `MISTRAL_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` |
 
 Secrets are exported in the sandbox's login shells from `~/.abox-env` (mode 600). The registry only stores the path of the host file. `abox secret sync` re-pushes the values after you rotate a key. For git push, create a deploy key or fine-grained token per project inside the sandbox.
 
@@ -128,7 +129,7 @@ abox port 8080:3000       # different host port
 abox port                 # list with URLs; abox port rm 3000 to stop
 ```
 
-- **Browser add-on:** installs Google Chrome (run headless; from `dl.google.com`, the only extra allowlist entry) and the [Playwright MCP server](https://github.com/microsoft/playwright-mcp) inside the sandbox and registers it as `playwright` with Claude, Codex, Gemini, opencode, Vibe and omp. That includes agents you add later. Agents can then navigate, click, fill in forms, read the page and take screenshots. The browser is headless and keeps no profile. It reaches the app under test on `localhost` directly. Every other site goes through the egress proxy, so the allowlist applies: an app that loads fonts or scripts from a CDN may need `abox net open` or extra allowlist entries.
+- **Browser add-on:** installs Google Chrome (run headless; from `dl.google.com`, the only extra allowlist entry) and the [Playwright MCP server](https://github.com/microsoft/playwright-mcp) inside the sandbox and registers it as `playwright` with Claude, Codex, Gemini, opencode, Vibe, pi and omp. That includes agents you add later. Agents can then navigate, click, fill in forms, read the page and take screenshots. The browser is headless and keeps no profile. It reaches the app under test on `localhost` directly. Every other site goes through the egress proxy, so the allowlist applies: an app that loads fonts or scripts from a CDN may need `abox net open` or extra allowlist entries.
 - **Port forwarding:** see [Port forwarding](#port-forwarding-local-vpn-lan) below; forwards can also be bound to a VPN interface.
 - Add-ons are not available for NixOS sandboxes yet.
 

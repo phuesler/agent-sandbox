@@ -176,7 +176,7 @@ func TestEmbeddedAgents(t *testing.T) {
 	t.Setenv("ABOX_CONFIG", filepath.Join(t.TempDir(), "none"))
 	c, _ := loadConfig()
 	ag := c.Agents()
-	for _, n := range []string{"claude", "codex", "opencode", "gemini", "vibe", "omp"} {
+	for _, n := range []string{"claude", "codex", "opencode", "gemini", "vibe", "pi", "omp"} {
 		a, ok := ag[n]
 		if !ok || a.Desc == "" || a.Install == "" || a.Allowlist == "" || a.NixPkg == "" {
 			t.Errorf("agent %s incomplete: %+v", n, a)
