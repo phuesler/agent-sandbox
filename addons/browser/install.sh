@@ -77,14 +77,11 @@ if command -v omp >/dev/null; then
   echo "registered playwright MCP with omp"
 fi
 if command -v pi >/dev/null; then
-  # pi reads mcp.json from its agent dir; abox runs pi with one dir per
-  # permission mode (PI_CODING_AGENT_DIR, see agents/pi), so register in all.
-  for dir in "$HOME/.pi/agent" "$HOME/.pi/abox-ask" "$HOME/.pi/abox-auto" "$HOME/.pi/abox-bypass"; do
-    [[ -d $dir ]] || continue
-    cfg=$dir/mcp.json
-    [[ -s $cfg ]] || echo '{"mcpServers":{}}' > "$cfg"
-    jq --arg cmd0 "${cmd[0]}" --argjson args "$(printf '%s\n' "${cmd[@]:1}" | jq -R . | jq -s .)" \
-       '.mcpServers.playwright = {command: $cmd0, args: $args}' "$cfg" > "$cfg.new" && mv "$cfg.new" "$cfg"
-  done
+  # pi reads user-level MCP servers from ~/.pi/agent/mcp.json (all abox modes).
+  mkdir -p "$HOME/.pi/agent"
+  cfg=$HOME/.pi/agent/mcp.json
+  [[ -s $cfg ]] || echo '{"mcpServers":{}}' > "$cfg"
+  jq --arg cmd0 "${cmd[0]}" --argjson args "$(printf '%s\n' "${cmd[@]:1}" | jq -R . | jq -s .)" \
+     '.mcpServers.playwright = {command: $cmd0, args: $args}' "$cfg" > "$cfg.new" && mv "$cfg.new" "$cfg"
   echo "registered playwright MCP with pi"
 fi

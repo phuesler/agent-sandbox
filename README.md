@@ -79,9 +79,9 @@ Each project has a mode that decides how the agent is started. Set it with `abox
 
 | mode | meaning | claude | codex | gemini | opencode | vibe | pi | omp |
 |---|---|---|---|---|---|---|---|---|
-| `ask` | asks before edits and commands | `--permission-mode manual` | read-only sandbox, asks on request | `--approval-mode default` | edit/bash/webfetch: ask | `--approval-policy never` | per-tool confirm: all ask | `--approval-mode always-ask` |
-| **`auto`** (default) | the agent's own automatic mode: routine actions run, risky ones are checked or asked | `--permission-mode auto` | `--approve-for-me` (automatic review, Codex's own workspace sandbox) | `--approval-mode auto_edit` | edits and webfetch allowed, shell commands ask | `--approval-policy smart-approve` | edits allowed, shell commands ask | `--approval-mode write` (reads and edits run; shell, eval and subagents ask) |
-| `bypass` | no permission checks; the sandbox is the only boundary | `--dangerously-skip-permissions` | `--dangerously-bypass-approvals-and-sandbox` | `--yolo` | everything allowed | `--approval-policy auto-approve` | `--yolo` | `--approval-mode yolo` |
+| `ask` | asks before edits and commands | `--permission-mode manual` | read-only sandbox, asks on request | `--approval-mode default` | edit/bash/webfetch: ask | `--approval-policy never` | abox gate extension: every non-read-only tool call asks | `--approval-mode always-ask` |
+| **`auto`** (default) | the agent's own automatic mode: routine actions run, risky ones are checked or asked | `--permission-mode auto` | `--approve-for-me` (automatic review, Codex's own workspace sandbox) | `--approval-mode auto_edit` | edits and webfetch allowed, shell commands ask | `--approval-policy smart-approve` | abox gate extension: edits allowed, shell commands ask | `--approval-mode write` (reads and edits run; shell, eval and subagents ask) |
+| `bypass` | no permission checks; the sandbox is the only boundary | `--dangerously-skip-permissions` | `--dangerously-bypass-approvals-and-sandbox` | `--yolo` | everything allowed | `--approval-policy auto-approve` | no gate (pi's default) | `--approval-mode yolo` |
 
 Even in `bypass` mode the sandbox limits the damage: only the project directory is visible, only allowlisted domains are reachable, and no host credentials are present. But `/work` is your real project directory, so the agent can delete or overwrite anything in it, and it can use any API key or token you gave it. Commit often, and prefer `auto` unless you are watching.
 
