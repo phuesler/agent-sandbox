@@ -60,3 +60,10 @@ if command -v opencode >/dev/null; then
      '.mcp.playwright = {type: "local", command: $c, enabled: true}' "$cfg" > "$cfg.new" && mv "$cfg.new" "$cfg"
   echo "registered playwright MCP with opencode"
 fi
+if command -v vibe >/dev/null; then
+  vibe mcp remove playwright >/dev/null 2>&1 || true
+  vibe_args=()
+  for a in "${cmd[@]:1}"; do vibe_args+=(--arg "$a"); done
+  vibe mcp add playwright --transport stdio --command "${cmd[0]}" "${vibe_args[@]}" >/dev/null \
+    && echo "registered playwright MCP with vibe"
+fi
