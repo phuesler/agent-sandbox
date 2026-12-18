@@ -394,6 +394,7 @@ func TestPorts(t *testing.T) {
 
 func TestBrowserAddon(t *testing.T) {
 	t.Setenv("ABOX_CONFIG", filepath.Join(t.TempDir(), "none"))
+	t.Setenv("ABOX_EXTRA_ALLOWLIST", filepath.Join(t.TempDir(), "none"))
 	c, _ := loadConfig()
 	b, ok := c.Addons()["browser"]
 	if !ok || b.Desc == "" || !strings.Contains(b.Install, "playwright") {
@@ -405,6 +406,31 @@ func TestBrowserAddon(t *testing.T) {
 	}
 	if c.CheckAddons([]string{"browser"}) != nil || c.CheckAddons([]string{"nope"}) == nil {
 		t.Error("CheckAddons")
+	}
+}
+
+func TestExtraAllowlist(t *testing.T) {
+	t.Setenv("ABOX_CONFIG", filepath.Join(t.TempDir(), "none"))
+	extra := filepath.Join(t.TempDir(), "allowlist.extra")
+	if err := os.WriteFile(extra, []byte("# my providers\n.requesty.ai\napi.example.com\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ABOX_EXTRA_ALLOWLIST", extra)
+	c, _ := loadConfig()
+	allow, _, err := c.buildAllowlist()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(allow, "\n.requesty.ai\n") || !strings.Contains(allow, "\napi.example.com\n") {
+		t.Errorf("extra allowlist not merged:\n%s", allow)
+	}
+	// a wildcard in the extra file prunes a covered exact entry from the base list
+	if err := os.WriteFile(extra, []byte(".example.com\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	allow, _, _ = c.buildAllowlist()
+	if strings.Contains(allow, "api.example.com") {
+		t.Errorf("wildcard .example.com must prune exact api.example.com:\n%s", allow)
 	}
 }
 

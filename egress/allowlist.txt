@@ -4,6 +4,8 @@
 # Overlapping entries are pruned automatically.
 # Agent-specific domains live in agents/<name>/allowlist.txt and are merged in
 # for every agent enabled in ABOX_AGENTS_ENABLED (/etc/abox/config.env).
+# Your own domains (e.g. a provider API) go in /etc/abox/allowlist.extra on the
+# host: `abox host apply` merges that file too, so no rebuild is needed for them.
 # This file is built into abox: after editing, rebuild (make install) and run
 #   sudo abox host apply
 # See what got blocked: abox net log
