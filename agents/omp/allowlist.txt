@@ -1,0 +1,9 @@
+omp.sh
+.stencil.so
+.anthropic.com
+.claude.ai
+.claude.com
+.openai.com
+.chatgpt.com
+openrouter.ai
+generativelanguage.googleapis.com

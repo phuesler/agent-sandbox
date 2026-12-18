@@ -67,3 +67,12 @@ if command -v vibe >/dev/null; then
   vibe mcp add playwright --transport stdio --command "${cmd[0]}" "${vibe_args[@]}" >/dev/null \
     && echo "registered playwright MCP with vibe"
 fi
+if command -v omp >/dev/null; then
+  # user-level MCP config of omp's default profile
+  cfg=$HOME/.omp/agent/mcp.json
+  mkdir -p "$(dirname "$cfg")"
+  [[ -s $cfg ]] || echo '{}' > "$cfg"
+  jq --arg c "${cmd[0]}" --argjson a "$(printf '%s\n' "${cmd[@]:1}" | jq -R . | jq -s .)" \
+     '.mcpServers.playwright = {type: "stdio", command: $c, args: $a}' "$cfg" > "$cfg.new" && mv "$cfg.new" "$cfg"
+  echo "registered playwright MCP with omp"
+fi
