@@ -462,15 +462,19 @@ func TestImageHash(t *testing.T) {
 	if h == e2.imageHash("container") {
 		t.Error("uid must be part of the hash (the agent user is created with it)")
 	}
+	c.Agents() // load, so the entries below can be replaced
+	c.Addons()
 	c.agents["claude"] = AgentInfo{Name: "claude", Install: "changed", Cmds: c.agents["claude"].Cmds}
-	if h == e.imageHash("container") {
-		t.Error("changed agent installer must change the hash")
-	}
-	h2 := e.imageHash("container")
 	c.addons["browser"] = AddonInfo{Name: "browser", Install: "changed"}
-	if h2 == e.imageHash("container") {
-		t.Error("changed add-on installer must change the hash")
+	if h != e.imageHash("container") {
+		t.Error("changed installers must not trigger an image rebuild")
 	}
+	port := c.ProxyPort
+	c.ProxyPort = "9999"
+	if h == e.imageHash("container") {
+		t.Error("changed OS setup must change the hash")
+	}
+	c.ProxyPort = port
 	if got := e.imageAddons(); len(got) != 1 || got[0] != "browser" {
 		t.Errorf("default image add-ons: %v", got)
 	}

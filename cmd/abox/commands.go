@@ -862,7 +862,7 @@ func cmdDoctor(a *App) error {
 		case !img.Exists:
 			fmt.Println("  --  base image not built yet (first `abox add` builds it, a few minutes once)")
 		case img.Hash != e.imageHash("container"):
-			fmt.Println("  --  base image outdated; the next `abox add` rebuilds it")
+			fmt.Println("  --  base image outdated (OS setup changed); the next `abox add` rebuilds it")
 		case time.Since(img.Created) > imageStaleAfter:
 			check("base image fresh", false, "abox image build   (refreshes packages and agents)")
 		default:

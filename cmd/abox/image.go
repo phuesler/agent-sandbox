@@ -44,18 +44,15 @@ func (e *Env) imageAddons() []string {
 	return sortedKeys(e.Cfg.Addons())
 }
 
-// imageHash fingerprints everything the image is built from; a different hash
-// means the image is outdated and gets rebuilt.
+// imageHash fingerprints the OS setup of the image; a different hash means the
+// image is outdated and gets rebuilt. Agent and add-on installers are left out
+// on purpose: they are idempotent and the current ones run in every new
+// sandbox, where they only fetch what the image doesn't have. So changing them
+// must not cost a rebuild of several minutes.
 func (e *Env) imageHash(typ string) string {
 	h := sha256.New()
-	fmt.Fprintf(h, "v1\n%s\n%s\n%d\n", typ, e.Cfg.UbuntuImage, e.UID)
+	fmt.Fprintf(h, "v2\n%s\n%s\n%d\n", typ, e.Cfg.UbuntuImage, e.UID)
 	h.Write([]byte(e.Cfg.render(asset("profiles/abox-base.yaml"), e.UID)))
-	for _, a := range e.imageAgents() {
-		fmt.Fprintf(h, "\nagent %s\n%s", a, e.Agents()[a].Install)
-	}
-	for _, a := range e.imageAddons() {
-		fmt.Fprintf(h, "\naddon %s\n%s", a, e.Cfg.Addons()[a].Install)
-	}
 	return hex.EncodeToString(h.Sum(nil))[:16]
 }
 
@@ -118,32 +115,31 @@ func imageLock(typ string) (func(), error) {
 
 // ensureBaseImage returns the image alias to clone from, building or rebuilding
 // it when missing or outdated.
-func (e *Env) ensureBaseImage(typ string) (string, []string, error) {
+func (e *Env) ensureBaseImage(typ string) (string, error) {
 	img := e.baseImage(typ)
 	if img.Exists && img.Hash == e.imageHash(typ) {
 		if age := time.Since(img.Created); age > imageStaleAfter {
 			info("base image is %d days old; `abox image build` refreshes packages and agents", int(age.Hours()/24))
 		}
-		return imageAlias(typ), img.Agents, nil
+		return imageAlias(typ), nil
 	}
 	unlock, err := imageLock(typ)
 	if err != nil {
-		return "", nil, err
+		return "", err
 	}
 	defer unlock()
 	if img = e.baseImage(typ); img.Exists && img.Hash == e.imageHash(typ) { // built while we waited
-		return imageAlias(typ), img.Agents, nil
+		return imageAlias(typ), nil
 	}
 	if img.Exists {
-		info("base image is outdated (abox or its settings changed); rebuilding it")
+		info("base image is outdated (its OS setup changed); rebuilding it (a few minutes)")
 	} else {
 		info("building the abox base image for %ss (one-time, a few minutes; later sandboxes start in seconds)", typ)
 	}
 	if err := e.BuildImage(typ); err != nil {
-		return "", nil, err
+		return "", err
 	}
-	img = e.baseImage(typ)
-	return imageAlias(typ), img.Agents, nil
+	return imageAlias(typ), nil
 }
 
 // BuildImage provisions a temporary sandbox (no project directory, no secrets,
@@ -286,6 +282,15 @@ func cmdImage(a *App) error {
 				state = "outdated (rebuilt on next create)"
 			} else if time.Since(img.Created) > imageStaleAfter {
 				state = "old (consider `abox image build`)"
+			}
+			var missing []string
+			for _, ag := range e.imageAgents() {
+				if !contains(img.Agents, ag) {
+					missing = append(missing, ag)
+				}
+			}
+			if len(missing) > 0 {
+				state += "; not preinstalled (downloaded per sandbox): " + strings.Join(missing, ",") + ", `abox image build` adds them"
 			}
 			fmt.Printf("%-20s %s, %d days old, %d MiB, agents: %s - %s\n", imageAlias(t), img.Created.Local().Format("2006-01-02 15:04"),
 				int(time.Since(img.Created).Hours()/24), img.Size>>20, strings.Join(img.Agents, ","), state)

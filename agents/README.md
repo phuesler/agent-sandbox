@@ -19,7 +19,7 @@ Plain `KEY="value"` lines (one per line, no shell expansion).
 
 Runs **inside the sandbox** as the unprivileged user `agent`, in a login shell. The proxy environment is set, `~/.local/bin` is on PATH, and passwordless `sudo` is available.
 
-- Be idempotent. Skip the download if the binary already exists, unless `ABOX_AGENT_UPDATE` is non-empty (set by `abox agent update`).
+- Be idempotent and quick when nothing changed: it runs in every new sandbox, even if the base image already has the agent. Skip the download if the binary already exists, unless `ABOX_AGENT_UPDATE` is non-empty (set by `abox agent update`).
 - Install into `~/.local/bin` (link the binary there if the vendor installs elsewhere).
 - npm-based agents call `sudo /usr/local/lib/abox/ensure-node` first (installs Node 22 once), then `npm install -g --prefix "$HOME/.local" <pkg>`.
 - If the agent has no CLI flags for its permission modes, write one config file per mode and select it in `AGENT_CMD_*` (see `opencode/`). The commands run in a login shell, so `env VAR=... cmd` and `$HOME` work.

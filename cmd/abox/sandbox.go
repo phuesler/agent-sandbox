@@ -227,21 +227,18 @@ func (e *Env) Create(o CreateOpts) error {
 		return err
 	}
 	var img string
-	var preinstalled []string // agents already present when cloning the base image
+	fromBase := false // cloned from the provisioned base image
 	args := []string{"init"}
 	switch o.Image {
 	case "ubuntu":
-		alias, agents, err := e.ensureBaseImage(o.Type)
+		alias, err := e.ensureBaseImage(o.Type)
 		if err != nil {
 			warn("base image unavailable (%v); provisioning from scratch instead", err)
 			img = e.Cfg.UbuntuImage
 			args = append(args, img, o.Name, "-p", "abox-base", "-p", "abox-"+o.Type)
 		} else {
-			img, preinstalled = alias, agents
+			img, fromBase = alias, true
 			args = append(args, img, o.Name, "-p", "abox-image", "-p", "abox-"+o.Type)
-			if len(agents) > 0 {
-				args = append(args, "-c", "user.abox.agents="+strings.Join(agents, ","))
-			}
 		}
 	case "nixos":
 		img = e.Cfg.NixosImage
@@ -286,7 +283,7 @@ func (e *Env) Create(o CreateOpts) error {
 	}
 
 	if o.Image == "ubuntu" {
-		if preinstalled == nil {
+		if !fromBase {
 			info("waiting for cloud-init provisioning (Docker, base tools) ...")
 		}
 		_, _, _ = capture("incus", "exec", o.Name, "--", "cloud-init", "status", "--wait")
@@ -304,10 +301,9 @@ func (e *Env) Create(o CreateOpts) error {
 		}
 	}
 	var failed []string
+	// Also for agents preinstalled in the base image: their installers skip the
+	// download then, but apply configuration that is newer than the image.
 	for _, a := range o.Agents {
-		if contains(preinstalled, a) {
-			continue
-		}
 		if err := e.AgentInstall(o.Name, []string{a}, false); err != nil {
 			warn("%v", err)
 			failed = append(failed, a)
