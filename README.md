@@ -87,6 +87,15 @@ Even in `bypass` mode the sandbox limits the damage: only the project directory 
 
 Codex's own sandbox (used by `ask` and `auto`) needs user namespaces, which Ubuntu restricts through AppArmor. The codex plugin installs a narrow AppArmor profile inside the sandbox that allows them only for Codex's bundled `bwrap`.
 
+### Git worktrees
+
+Only the project directory is shared, so worktrees made in the sandbox belong inside it, e.g. `/work/.worktrees/<name>`. Anywhere else they exist only in the sandbox and are lost with it. Add `.worktrees/` to the project's `.git/info/exclude`, and tell the agent, e.g. in `CLAUDE.md`:
+
+> When running in `/work`, create git worktrees under `/work/.worktrees/<name>`, never elsewhere, and never run `git worktree prune`.
+
+- Git stores absolute paths in worktrees, so git commands inside these only work in the sandbox. Files, commits and branches are visible on the host as usual.
+- Worktrees you have next to the project on the host aren't visible in the sandbox, and git there considers them deleted. Protect them from being pruned with `git worktree lock <path>` on the host.
+
 ### Credentials
 
 Every agent runs as user `agent` (with your host uid) and keeps its login inside the sandbox. The host's `~/.claude`, `~/.codex`, `~/.omp`, SSH keys and Docker socket are never mounted. `abox agents` prints how each agent authenticates:
