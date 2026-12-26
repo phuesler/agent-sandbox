@@ -222,21 +222,22 @@ func cmdSecret(a *App) error {
 		return nil
 	case "set":
 		if len(a.args.Pos) != 3 {
-			return usageErr{fmt.Errorf("usage: abox secret set KEY FILE   (the file holds the value; only its path is stored)")}
+			return usageErr{fmt.Errorf("usage: abox secret set KEY FILE|keyring:NAME   (only the path or keyring name is stored, not the value)")}
 		}
-		key, file := a.args.Pos[1], canon(a.args.Pos[2])
+		key, src := a.args.Pos[1], a.args.Pos[2]
+		if !strings.HasPrefix(src, keyringPrefix) {
+			src = canon(src)
+		}
 		if !envKeyRe.MatchString(key) {
 			return fmt.Errorf("invalid variable name '%s'", key)
 		}
-		if f, err := os.Open(file); err != nil {
-			return fmt.Errorf("cannot read %s: %v", file, err)
-		} else {
-			f.Close()
+		if _, err := readSecret(src); err != nil {
+			return err
 		}
 		if pr.Secrets == nil {
 			pr.Secrets = map[string]string{}
 		}
-		pr.Secrets[key] = file
+		pr.Secrets[key] = src
 		if err := a.reg.Save(); err != nil {
 			return err
 		}
@@ -248,7 +249,7 @@ func cmdSecret(a *App) error {
 			return err
 		}
 		if contains(inst.Secrets, key) { // existed before: push the (possibly new) value
-			return a.env.SecretSet(name, key, file)
+			return a.env.SecretSet(name, key, src)
 		}
 		return nil
 	case "rm":
@@ -285,7 +286,7 @@ func cmdSecret(a *App) error {
 		info("re-pushed %d secret(s) to '%s'", len(pr.Secrets), name)
 		return nil
 	}
-	return usageErr{fmt.Errorf("usage: abox secret set KEY FILE | rm KEY | ls | sync")}
+	return usageErr{fmt.Errorf("usage: abox secret set KEY FILE|keyring:NAME | rm KEY | ls | sync")}
 }
 
 func cmdShell(a *App) error {
@@ -456,6 +457,9 @@ func cmdStatus(a *App) error {
 	for _, p := range a.projectPorts(name) {
 		kv = append(kv, [2]string{"port", fmt.Sprintf("%s -> sandbox :%d", p, p.Guest)})
 	}
+	if a.usesHostLogin(name) {
+		kv = append(kv, [2]string{"claude_login", "host (sets " + claudeTokenVar + ")"})
+	}
 	for _, k := range sortedKeys(pr.Secrets) {
 		kv = append(kv, [2]string{"secret", k + " <- " + pr.Secrets[k]})
 	}
@@ -623,7 +627,7 @@ func cmdRm(a *App) error {
 }
 
 var (
-	settable   = []string{"mode", "type", "image", "cpus", "memory", "disk"}
+	settable   = []string{"mode", "claude_login", "type", "image", "cpus", "memory", "disk"}
 	liveKeys   = map[string]string{"cpus": "limits.cpu", "memory": "limits.memory"}
 	rebuildKey = map[string]bool{"type": true, "image": true, "disk": true}
 )
@@ -647,6 +651,10 @@ func parseSettings(pairs []string) ([]setting, error) {
 			if v != "" && !validMode(v) {
 				return nil, fmt.Errorf("mode must be one of: %s", strings.Join(permModes, ", "))
 			}
+		case "claude_login":
+			if v != "" && !contains(claudeLogins, v) {
+				return nil, fmt.Errorf("claude_login must be one of: %s", strings.Join(claudeLogins, ", "))
+			}
 		case "type":
 			if v != "container" && v != "vm" {
 				return nil, fmt.Errorf("type must be container or vm")
@@ -669,6 +677,8 @@ func applySetting(pr *Project, s setting) {
 	switch s.key {
 	case "mode":
 		pr.Mode = s.val
+	case "claude_login":
+		pr.ClaudeLogin = s.val
 	case "type":
 		pr.Type = s.val
 	case "image":
@@ -859,6 +869,11 @@ func cmdDoctor(a *App) error {
 			check(fmt.Sprintf("base image current (%d days old)", int(time.Since(img.Created).Hours()/24)), true, "")
 		}
 	}
+	for _, k := range sortedKeys(a.reg.Defaults.Secrets) {
+		src := a.reg.Defaults.Secrets[k]
+		_, err := readSecret(src)
+		check(fmt.Sprintf("default secret %s readable (%s)", k, src), err == nil, fmt.Sprint(err))
+	}
 	fmt.Println(bold("projects"))
 	if len(a.reg.Projects) == 0 {
 		fmt.Println("  (none)")
@@ -873,13 +888,13 @@ func cmdDoctor(a *App) error {
 			check(fmt.Sprintf("%s: agents %s available", name, strings.Join(a.agentsOf(name), ",")), err == nil,
 				fmt.Sprint(err))
 		}
+		if a.usesHostLogin(name) {
+			_, _, err := hostClaudeToken(time.Now())
+			check(fmt.Sprintf("%s: host's Claude login valid (claude_login)", name), err == nil, fmt.Sprint(err))
+		}
 		for _, k := range sortedKeys(pr.Secrets) {
-			f, err := os.Open(expandHome(pr.Secrets[k]))
-			if err == nil {
-				f.Close()
-			}
-			check(fmt.Sprintf("%s: secret %s readable (%s)", name, k, pr.Secrets[k]), err == nil,
-				fmt.Sprintf("abox -p %s secret set %s <file>", name, k))
+			_, err := readSecret(pr.Secrets[k])
+			check(fmt.Sprintf("%s: secret %s readable (%s)", name, k, pr.Secrets[k]), err == nil, fmt.Sprint(err))
 		}
 		if inst, ok := insts[name]; ok && inst.Path != "" && inst.Path != pr.Path {
 			check(fmt.Sprintf("%s: sandbox shares %s", name, inst.Path), false, fmt.Sprintf("abox -p %s rebuild", name))

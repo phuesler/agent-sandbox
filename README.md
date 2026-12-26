@@ -93,7 +93,7 @@ Every agent runs as user `agent` (with your host uid) and keeps its login inside
 
 | agent | interactive login | API key (`abox secret set KEY FILE`) |
 |---|---|---|
-| claude | `/login` inside claude, then paste the code | `ANTHROPIC_API_KEY` |
+| claude | `/login` inside claude, then paste the code; or reuse the host's login (see below) | `ANTHROPIC_API_KEY` |
 | codex | `codex login --device-auth` | `OPENAI_API_KEY`, then `printenv OPENAI_API_KEY \| codex login --with-api-key` |
 | opencode | `opencode auth login` | provider keys, e.g. `ANTHROPIC_API_KEY`, `OPENROUTER_API_KEY` |
 | gemini | browser flow can't reach the sandbox | `GEMINI_API_KEY` |
@@ -101,7 +101,34 @@ Every agent runs as user `agent` (with your host uid) and keeps its login inside
 | omp | `omp login <provider>` (or `/login`); if the callback can't reach the sandbox, paste the redirect URL with `/login <url>` | provider keys, e.g. `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY` |
 | pi | `/login` inside pi, then pick the provider | provider keys, e.g. `MISTRAL_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` |
 
-Secrets are exported in the sandbox's login shells from `~/.abox-env` (mode 600). The registry only stores the path of the host file. `abox secret sync` re-pushes the values after you rotate a key. For git push, create a deploy key or fine-grained token per project inside the sandbox.
+Secrets are exported in the sandbox's login shells from `~/.abox-env` (mode 600). The registry only stores where the value comes from: the path of a host file (absolute or `~/`), or `keyring:NAME` for the desktop keyring entry that `secret-tool lookup service NAME` finds (Secret Service, e.g. GNOME Keyring). The keyring only protects the host copy: inside the sandbox the value is plaintext, and so are copies in its snapshots. `abox secret sync` re-pushes the values after you rotate a key. For git push, create a deploy key or fine-grained token per project inside the sandbox.
+
+#### Reuse the host's Claude login
+
+Set this once for all projects that have the claude agent (`abox edit`):
+
+```toml
+[defaults]
+claude_login = "host"   # sets CLAUDE_CODE_OAUTH_TOKEN in the sandbox from this machine's Claude login
+```
+
+Or per project: `abox set claude_login=host`. `abox set claude_login=sandbox` opts a project out, and the token is removed on the next `abox` run. A `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY` set with `abox secret set` takes precedence.
+
+- The token is short-lived (hours) and is pushed again on every `abox` run. The refresh token, which can renew the login, never leaves the host.
+- A running session can't renew its token. When it expires, exit and run `abox claude -- --continue`. If the host's token has expired too, abox tells you to use `claude` on the host first, which renews it.
+- Until it expires, anything in the sandbox can read the token and use it with the full permissions of your Claude Code login.
+- For sessions that must run longer than that, use `claude_login=sandbox` and `/login` inside the sandbox.
+
+#### Default secrets for new projects
+
+Secrets under `[defaults.secrets]` in `~/.config/abox/projects.toml` (`abox edit`) are copied into every project you register from then on:
+
+```toml
+[defaults.secrets]
+OPENROUTER_API_KEY = "keyring:openrouter"   # secret-tool store --label=OpenRouter service openrouter
+```
+
+Existing projects are not changed; use `abox secret set` there. To opt a project out, run `abox add --no-create`, then `abox secret rm KEY` before starting it. Every sandbox with a secret can read it, whichever agents it runs.
 
 ### Adding another agent
 

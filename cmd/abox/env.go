@@ -93,6 +93,7 @@ type Instance struct {
 	Name, Status, Type, Path, Image, IP string
 	Snaps                               int
 	Agents, Secrets, Addons             []string           // installed agents / secret names set / add-ons in the guest
+	HostLogin                           bool               // the host's Claude login was pushed (claude_login)
 	PortDevs                            map[string]portDev // abox-port-* proxy devices
 }
 
@@ -149,7 +150,7 @@ func parseInstances(js, prefix string) (map[string]Instance, error) {
 			Name: i.Name, Status: strings.ToLower(i.Status), Type: "container",
 			Path: i.Config["user.abox.path"], Image: i.Config["user.abox.image"], Snaps: len(i.Snapshots),
 			Agents: splitList(i.Config["user.abox.agents"]), Secrets: splitList(i.Config["user.abox.secrets"]),
-			Addons: splitList(i.Config["user.abox.addons"]),
+			Addons: splitList(i.Config["user.abox.addons"]), HostLogin: i.Config[claudeLoginMark] == "host",
 		}
 		inst.PortDevs = map[string]portDev{}
 		for dn, d := range i.Devices {

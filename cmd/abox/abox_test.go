@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestSlug(t *testing.T) {
@@ -480,5 +481,125 @@ func TestImageHash(t *testing.T) {
 	c.ImageAgents = []string{"claude"}
 	if got := e.imageAgents(); len(got) != 1 || got[0] != "claude" {
 		t.Errorf("ABOX_IMAGE_AGENTS ignored: %v", got)
+	}
+}
+
+func TestDefaultSecrets(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	os.MkdirAll(filepath.Dir(registryPath()), 0o755)
+	write := func(s string) { os.WriteFile(registryPath(), []byte(s), 0o644) }
+
+	for _, bad := range []string{`"BAD-KEY" = "/k"`, `KEY = "relative/file"`} {
+		write("[defaults.secrets]\n" + bad + "\n")
+		if _, err := loadRegistry(); err == nil {
+			t.Errorf("accepted %s", bad)
+		}
+	}
+
+	write("[defaults.secrets]\nTOKEN = \"~/token\"\n[projects.old]\npath = \"/old\"\n")
+	r, err := loadRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Projects["old"].Secrets) != 0 {
+		t.Error("existing project must not inherit default secrets")
+	}
+	a := &App{reg: r}
+	if _, err := a.defaultSecrets(); err == nil {
+		t.Error("missing secret file accepted")
+	}
+	home, _ := os.UserHomeDir()
+	os.WriteFile(filepath.Join(home, "token"), []byte("x"), 0o600)
+	got, err := a.defaultSecrets()
+	if err != nil || !reflect.DeepEqual(got, map[string]string{"TOKEN": "~/token"}) {
+		t.Fatalf("%v %v", got, err)
+	}
+	delete(got, "TOKEN") // per-project opt-out must not touch the defaults
+	if len(r.Defaults.Secrets) != 1 {
+		t.Error("defaults share the project's map")
+	}
+	if err := r.Save(); err != nil {
+		t.Fatal(err)
+	}
+	if r2, err := loadRegistry(); err != nil || r2.Defaults.Secrets["TOKEN"] != "~/token" {
+		t.Errorf("round trip: %v", err)
+	}
+}
+
+func TestKeyringSecret(t *testing.T) {
+	bin := t.TempDir()
+	t.Setenv("PATH", bin)
+	if _, err := readSecret("keyring:tok"); err == nil || !strings.Contains(err.Error(), "not installed") {
+		t.Errorf("missing secret-tool: %v", err)
+	}
+	fake := "#!/bin/sh\n[ \"$*\" = 'lookup service tok' ] && printf 'v=1\\n' || exit 1\n"
+	if err := os.WriteFile(filepath.Join(bin, "secret-tool"), []byte(fake), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if v, err := readSecret("keyring:tok"); err != nil || v != "v=1" {
+		t.Errorf("got %q %v", v, err)
+	}
+	if _, err := readSecret("keyring:nope"); err == nil || !strings.Contains(err.Error(), "secret-tool store") {
+		t.Errorf("missing entry must say how to store it: %v", err)
+	}
+	for _, bad := range []string{"keyring:", "keyring:a b", "keyring:-x", "rel/file"} {
+		if validSecretSource(bad) == nil {
+			t.Errorf("accepted %q", bad)
+		}
+	}
+}
+
+func TestHostClaudeToken(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", dir)
+	now := time.UnixMilli(1_000_000)
+	if _, _, err := hostClaudeToken(now); err == nil {
+		t.Error("missing login accepted")
+	}
+	write := func(s string) { os.WriteFile(filepath.Join(dir, ".credentials.json"), []byte(s), 0o600) }
+	write(`{"claudeAiOauth":{"accessToken":"acc","refreshToken":"ref","expiresAt":1000001}}`)
+	if tok, _, err := hostClaudeToken(now); err != nil || tok != "acc" {
+		t.Errorf("%q %v", tok, err)
+	}
+	if tok, _, err := hostClaudeToken(now.Add(time.Second)); err == nil || tok != "" {
+		t.Errorf("expired token accepted: %q", tok)
+	}
+	write(`{"other":{}}`)
+	if _, _, err := hostClaudeToken(now); err == nil {
+		t.Error("file without a subscription login accepted")
+	}
+}
+
+func TestClaudeLogin(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	a := &App{reg: &Registry{Defaults: Defaults{ClaudeLogin: "host"}, Projects: map[string]*Project{
+		"inherits": {Path: "/a", Agents: []string{"codex", "claude"}},
+		"optout":   {Path: "/b", Agents: []string{"claude"}, ClaudeLogin: "sandbox"},
+		"noclaude": {Path: "/c", Agents: []string{"codex"}},
+		"apikey":   {Path: "/d", Agents: []string{"claude"}, Secrets: map[string]string{"ANTHROPIC_API_KEY": "/k"}},
+		"token":    {Path: "/e", Agents: []string{"claude"}, Secrets: map[string]string{claudeTokenVar: "/k"}},
+	}}}
+	for name := range a.reg.Projects {
+		if got := a.usesHostLogin(name); got != (name == "inherits") {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+	if err := a.reg.Save(); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := loadRegistry(); err != nil || r.Defaults.ClaudeLogin != "host" || r.Projects["optout"].ClaudeLogin != "sandbox" {
+		t.Errorf("round trip: %v", err)
+	}
+	a.reg.Defaults.ClaudeLogin = ""
+	if a.usesHostLogin("inherits") {
+		t.Error("must be off by default")
+	}
+	os.WriteFile(registryPath(), []byte("[defaults]\nclaude_login = \"yes\"\n"), 0o644)
+	if _, err := loadRegistry(); err == nil {
+		t.Error("invalid claude_login accepted")
+	}
+	if _, err := parseSettings([]string{"claude_login=yes"}); err == nil {
+		t.Error("invalid setting accepted")
 	}
 }

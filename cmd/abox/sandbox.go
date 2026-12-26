@@ -213,7 +213,7 @@ type CreateOpts struct {
 	CPUs                                  int
 	Agents, Addons                        []string
 	Ports                                 []Port
-	Secrets                               map[string]string // env var -> host file
+	Secrets                               map[string]string // env var -> host file or keyring:NAME
 }
 
 // Create builds a sandbox: only o.Path is shared (at /work); provisions the OS,
@@ -469,38 +469,52 @@ func (e *Env) AgentInstall(name string, agents []string, update bool) error {
 
 // ---------------------------------------------------------------- secrets
 
-// SecretSet exports KEY (value read from a host file) in the guest's login
+// SecretSet exports KEY (value read from a host file or the keyring) in the guest's login
 // shells via ~/.abox-env (mode 600). The value never goes into Incus config.
-func (e *Env) SecretSet(name, key, file string) error {
+func (e *Env) SecretSet(name, key, src string) error {
 	if !envKeyRe.MatchString(key) {
 		return fmt.Errorf("invalid variable name '%s'", key)
 	}
-	data, err := os.ReadFile(expandHome(file))
+	value, err := readSecret(src)
 	if err != nil {
-		return fmt.Errorf("cannot read %s: %v", file, err)
+		return err
 	}
-	value := strings.TrimRight(strings.ReplaceAll(string(data), "\r", ""), "\n")
+	if err := e.secretPush(name, key, value); err != nil {
+		return err
+	}
+	info("secret %s set in %s", key, name)
+	return e.listAdd(name, "user.abox.secrets", key)
+}
+
+// secretPush writes the variable without recording it as a registry secret.
+func (e *Env) secretPush(name, key, value string) error {
 	line := "export " + key + "=" + shq(value) + "\n"
 	script := `umask 077; f=$HOME/.abox-env; touch $f; { grep -v '^export ` + key + `=' $f || true; cat; } > $f.new && mv $f.new $f`
 	if err := runStdin(strings.NewReader(line), "incus", "exec", "-T", name, "--env", "PATH="+guestPath, "--",
 		"su", "-l", e.Cfg.GuestUser, "-c", script); err != nil {
 		return fmt.Errorf("setting secret %s failed", key)
 	}
-	info("secret %s set in %s", key, name)
-	return e.listAdd(name, "user.abox.secrets", key)
+	return nil
 }
 
 func (e *Env) SecretRm(name, key string) error {
 	if !envKeyRe.MatchString(key) {
 		return fmt.Errorf("invalid variable name '%s'", key)
 	}
+	if err := e.secretErase(name, key); err != nil {
+		return err
+	}
+	info("secret %s removed from %s", key, name)
+	return e.listDel(name, "user.abox.secrets", key)
+}
+
+func (e *Env) secretErase(name, key string) error {
 	script := `f=$HOME/.abox-env; [ -f $f ] || exit 0; umask 077; grep -v '^export ` + key + `=' $f > $f.new || true; mv $f.new $f`
 	if err := runStdin(nil, "incus", "exec", "-T", name, "--env", "PATH="+guestPath, "--",
 		"su", "-l", e.Cfg.GuestUser, "-c", script); err != nil {
 		return fmt.Errorf("removing secret %s failed", key)
 	}
-	info("secret %s removed from %s", key, name)
-	return e.listDel(name, "user.abox.secrets", key)
+	return nil
 }
 
 // ---------------------------------------------------------------- egress

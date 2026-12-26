@@ -332,12 +332,35 @@ func (a *App) register(p string, o ProjectOpts) (string, error) {
 	if pr.Image == "" {
 		pr.Image = a.reg.Defaults.Image
 	}
+	if pr.Secrets, err = a.defaultSecrets(); err != nil {
+		return "", err
+	}
 	a.reg.Projects[name] = pr
 	if err := a.reg.Save(); err != nil {
 		return "", err
 	}
 	info("registered '%s' -> %s (agents: %s)", name, p, strings.Join(pr.Agents, ", "))
+	if len(pr.Secrets) > 0 {
+		info("default secrets: %s (opt out: abox -p %s secret rm KEY)", strings.Join(sortedKeys(pr.Secrets), ", "), name)
+	}
 	return name, nil
+}
+
+// defaultSecrets returns a copy of [defaults.secrets] for a new project. An
+// unreadable secret is an error here, before anything is registered or created.
+func (a *App) defaultSecrets() (map[string]string, error) {
+	var out map[string]string
+	for _, k := range sortedKeys(a.reg.Defaults.Secrets) {
+		src := a.reg.Defaults.Secrets[k]
+		if _, err := readSecret(src); err != nil {
+			return nil, fmt.Errorf("default secret %s: %v (`abox edit` changes [defaults.secrets])", k, err)
+		}
+		if out == nil {
+			out = map[string]string{}
+		}
+		out[k] = src
+	}
+	return out, nil
 }
 
 func (a *App) registerInteractive(p string) (string, error) {
@@ -415,6 +438,15 @@ func (a *App) ensure(name string, policy agentPolicy, required ...string) error 
 	if err != nil {
 		return err
 	}
+	// An expired host login only matters when claude is about to run.
+	claudeLogin := func(inst Instance) error {
+		err := a.syncClaudeLogin(name, inst)
+		if err != nil && !contains(required, "claude") {
+			warn("%v", err)
+			return nil
+		}
+		return err
+	}
 	inst, ok := insts[name]
 	if !ok {
 		if fi, err := os.Stat(pr.Path); err != nil || !fi.IsDir() {
@@ -424,14 +456,14 @@ func (a *App) ensure(name string, policy agentPolicy, required ...string) error 
 			name, pr.Type, pr.Image, strings.Join(agents, ", "))
 		ports := a.projectPorts(name)
 		secrets := map[string]string{}
-		for k, f := range pr.Secrets {
-			secrets[k] = expandHome(f)
+		for k, src := range pr.Secrets {
+			secrets[k] = src
 		}
 		err := e.Create(CreateOpts{Name: name, Path: pr.Path, Type: pr.Type, Image: pr.Image,
 			Memory: pr.Memory, Disk: pr.Disk, CPUs: pr.CPUs, Agents: agents, Secrets: secrets,
 			Addons: pr.Addons, Ports: ports})
 		if err == nil {
-			return nil
+			return claudeLogin(Instance{}) // after Create, so the 'clean' snapshot has no token
 		}
 		insts, _ = e.Instances()
 		if _, exists := insts[name]; !exists {
@@ -453,6 +485,9 @@ func (a *App) ensure(name string, policy agentPolicy, required ...string) error 
 				return err
 			}
 		}
+	}
+	if err := claudeLogin(inst); err != nil {
+		return err
 	}
 	installedAgent := false
 	for _, ag := range agents {

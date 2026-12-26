@@ -152,7 +152,7 @@ func init() {
 		"rebuild":    {run: cmdRebuild, usage: "rebuild [-y]", help: "delete + recreate sandbox from settings", flags: []string{"--yes"}},
 		"rm":         {run: cmdRm, usage: "rm [-y] [--keep-sandbox]", help: "delete sandbox and unregister project", flags: []string{"--yes", "--keep-sandbox"}},
 		"set":        {run: cmdSet, usage: "set key=value...", help: "change settings (cpus/memory live; type/image/disk need rebuild)", minPos: 1, maxPos: 99},
-		"secret":     {run: cmdSecret, usage: "secret set KEY FILE | rm KEY | ls | sync", help: "env vars (API keys) for the sandbox; values stay in host files", minPos: 1, maxPos: 3},
+		"secret":     {run: cmdSecret, usage: "secret set KEY FILE|keyring:NAME | rm KEY | ls | sync", help: "env vars (API keys) for the sandbox; values stay in host files or the keyring", minPos: 1, maxPos: 3},
 		"net":        {run: cmdNet, usage: "net open [minutes] | close | log [lines]", help: "egress control", minPos: 1, maxPos: 2},
 		"import":     {run: cmdImport, usage: "import", help: "register sandboxes created outside abox"},
 		"doctor":     {run: cmdDoctor, usage: "doctor", help: "check host setup and registry"},
@@ -184,6 +184,7 @@ examples:
   abox                         # in a project dir: register (once), create/start sandbox, run default agent
   abox codex                   # run another agent (offers to enable it for this project)
   abox claude -- --resume      # pass arguments to the agent
+  abox set claude_login=host   # reuse this machine's Claude login (default: /login in the sandbox)
   abox set mode=ask            # permission mode: ask | auto (default) | bypass
   abox addon add browser       # headless Chrome the agents can drive (Playwright MCP)
   abox port 3000               # open http://localhost:3000 here -> the app in the sandbox
