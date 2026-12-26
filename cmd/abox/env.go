@@ -14,6 +14,8 @@ import (
 type Env struct {
 	Cfg *Config
 	UID int
+
+	usedAgents func() []string // agents of all registered projects (nil: only the default agents)
 }
 
 func loadEnv() (*Env, error) {

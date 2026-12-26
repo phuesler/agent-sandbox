@@ -154,6 +154,7 @@ func (a *App) Env() (*Env, error) {
 		if err != nil {
 			return nil, err
 		}
+		e.usedAgents = a.usedAgents
 		a.env = e
 	}
 	return a.env, nil
@@ -275,6 +276,15 @@ func (a *App) agentsOf(name string) []string {
 		return pr.Agents
 	}
 	return a.defaultAgents()
+}
+
+// usedAgents: the default agents plus those of every registered project.
+func (a *App) usedAgents() []string {
+	out := append([]string{}, a.defaultAgents()...)
+	for name := range a.reg.Projects {
+		out = append(out, a.agentsOf(name)...)
+	}
+	return out
 }
 
 func contains(list []string, x string) bool {

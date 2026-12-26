@@ -25,12 +25,24 @@ func imageAlias(typ string) string { return "abox-base-" + typ }
 // buildPrefix names temporary build instances ("abox-imgbuild-vm-1234").
 func buildPrefix(typ string) string { return "abox-imgbuild-" + typ + "-" }
 
-// imageAgents: agents preinstalled in the base image.
+// imageAgents: agents preinstalled in the base image. By default only those
+// that projects use (a new project is registered before its sandbox is
+// created); others are downloaded into the sandbox when a project enables them.
 func (e *Env) imageAgents() []string {
 	if len(e.Cfg.ImageAgents) > 0 {
 		return e.Cfg.ImageAgents
 	}
-	return sortedKeys(e.Agents())
+	used := e.Cfg.DefaultAgents
+	if e.usedAgents != nil {
+		used = e.usedAgents()
+	}
+	var out []string
+	for _, a := range sortedKeys(e.Agents()) { // skips names in the registry that no longer exist
+		if contains(used, a) {
+			out = append(out, a)
+		}
+	}
+	return out
 }
 
 // imageAddons: add-ons whose binaries are preinstalled in the base image.

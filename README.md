@@ -136,13 +136,13 @@ Create `agents/<name>/` with three files (see `agents/README.md`), rebuild with 
 
 ## Fast sandbox creation: the base image
 
-New Ubuntu sandboxes are copy-on-write clones of a local base image (`abox-base-container`, or `abox-base-vm` for VMs). The image already contains the OS packages, Docker, Node and the agents. Creating a sandbox takes about 5 seconds instead of several minutes. The image is about 1.2 GB; clones share it copy-on-write.
+New Ubuntu sandboxes are copy-on-write clones of a local base image (`abox-base-container`, or `abox-base-vm` for VMs). The image already contains the OS packages, Docker and the agents your projects use. Creating a sandbox takes about 5 seconds instead of several minutes. The image is about 1.2 GB; clones share it copy-on-write.
 
 - The image is built automatically by the first `abox add` (about 7 minutes, once per sandbox type). It's rebuilt automatically only when its OS setup changes (`profiles/abox-base.yaml`, the Ubuntu image or the proxy settings).
 - Changing an agent or add-on installer doesn't trigger a rebuild. Every new sandbox runs the current installers of its agents, which skip what the image already has. An agent added to abox later is downloaded per sandbox until you run `abox image build`.
 - `abox image ls` shows its age and status. `abox image build [--vm]` rebuilds it to pick up package and agent updates; `abox doctor` reminds you after 14 days.
 - The image never contains a project, secrets or agent logins. It's built from a fresh sandbox, and per-instance state (machine ID, SSH host keys, cloud-init state, logs, caches) is reset so every clone gets its own identity.
-- `ABOX_IMAGE_AGENTS` in `/etc/abox/config.env` limits which agents are preinstalled (empty means all).
+- `ABOX_IMAGE_AGENTS` in `/etc/abox/config.env` limits which agents are preinstalled. Empty means the default agents plus those your projects use when the image is built.
 - Add-on binaries are preinstalled too (`ABOX_IMAGE_ADDONS`, empty means all, `none` means none), but add-ons stay opt-in. Without `abox addon add browser`, no agent gets a browser tool. Enabling it only registers the tool, which takes a few seconds instead of minutes.
 - NixOS sandboxes are still provisioned from scratch.
 

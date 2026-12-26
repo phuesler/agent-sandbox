@@ -482,6 +482,15 @@ func TestImageHash(t *testing.T) {
 	if len(e.imageAddons()) != 0 {
 		t.Error(`ABOX_IMAGE_ADDONS="none" must disable add-ons`)
 	}
+	if got := e.imageAgents(); !reflect.DeepEqual(got, []string{"claude"}) {
+		t.Errorf("without projects only the default agents: %v", got)
+	}
+	a := &App{env: e, reg: &Registry{Projects: map[string]*Project{
+		"p": {Agents: []string{"pi", "claude"}}, "q": {Agents: []string{"codex", "gone"}}, "r": {}}}}
+	e.usedAgents = a.usedAgents
+	if got := e.imageAgents(); !reflect.DeepEqual(got, []string{"claude", "codex", "pi"}) {
+		t.Errorf("image must have the agents projects use, nothing else: %v", got)
+	}
 	c.ImageAgents = []string{"claude"}
 	if got := e.imageAgents(); len(got) != 1 || got[0] != "claude" {
 		t.Errorf("ABOX_IMAGE_AGENTS ignored: %v", got)
